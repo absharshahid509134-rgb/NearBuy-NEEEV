@@ -335,3 +335,31 @@ this sandbox, so `--apply` was NOT executed here (dry-run + report + CSV export 
 **Verified by execution:** transcription counts above · `prisma validate` ✔ · `tsc` clean · tests **33/33**
 app (incl. 8 new master-catalogue tests) + 5/5 root · importer dry-run & JSON report ✔ · CSV export 152
 lines ✔ · `next build` ✔ · preview probes 200 (storefront/samples unaffected), `/admin/products` 307→login.
+
+---
+
+## Addendum 4 — Phase 4: complete storefront homepage & collections (2026-12-28)
+
+**Rule change implemented:** storefront is now **database-only, PUBLISHED-only**. The in-code sample fallback
+was removed from rendering (`getCatalogue()` returns `unconfigured` + empty when no DB) — SAMPLE_PRODUCTS
+remains seed/test data only. No unpublished product (incl. all 151 master drafts) can render; no fake
+reviews, discounts or sales numbers exist anywhere (discount % computed only from real compare-at prices;
+“New” = created ≤30 days ago from real timestamps; Best Sellers section renders only when real
+`salesCount > 0` — new DB field, incremented only by future payment confirmation).
+
+**Homepage (all 17 brief sections):** announcement bar · premium sticky nav (Home/Shop/Men/Women/Kids/
+Accessories/Home & Living/About + Search/Account/Bag-with-live-count/mobile menu) · full-width editorial
+hero with Shop Now · featured collection tiles with real counts · Best Sellers (real-count gated) ·
+New Arrivals · Men/Women/Kids/Accessories/Lifestyle & Home spotlights · brand story · lifestyle tonal
+panels (no fake photography) · newsletter band · social section (honest “profiles open at launch” —
+no invented profile URLs) · footer. **Shop:** URL-driven category chips, min/max ₹ price, available-only,
+sort (featured/newest/best-selling/price/name), 12/page pagination. **Cards:** DB image when present else
+tonal monogram, New/−% badges (real rules), colour swatches, quick-view link, price-at-launch when unpriced.
+
+**Verified by execution:** `prisma validate` ✔ · migration `20261228130000_sales_count` added · `tsc` clean ·
+tests **39/39** app (+6 shop-filter tests; 2 initial failures traced to a test-helper bug, fixed) + 5/5 root ·
+`next build` ✔ · probes: home/shop/filtered URLs 200 with filter UI + honest unconfigured notice; sample PDP
+correctly 404 (DB-only); zero sample-product leakage into HTML. **Not verified:** DB-backed rendering with
+real published rows (no Postgres in sandbox — run seed/import+persist flow on a networked machine), browser
+visuals, real photography/product images (none supplied), cart-count badge in a real browser (cookie logic
+unit-probed only via curl HTML).

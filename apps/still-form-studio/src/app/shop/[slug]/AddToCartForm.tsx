@@ -27,6 +27,7 @@ export function AddToCartForm({ variants }: { variants: VariantOption[] }) {
     if (existing) existing.qty = Math.min(existing.qty + qty, 99);
     else cart.push({ variantId, qty });
     document.cookie = `sf_cart=${encodeURIComponent(JSON.stringify(cart))}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+    window.dispatchEvent(new Event('sf-cart-changed'));
     setDone(true);
     router.refresh();
   }

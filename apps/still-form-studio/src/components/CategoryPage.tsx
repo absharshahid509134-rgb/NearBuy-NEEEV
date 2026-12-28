@@ -14,10 +14,9 @@ export async function CategoryPage({ category }: { category: CategoryInfo }) {
         <p className="lede">{category.tagline}</p>
       </header>
 
-      {source === 'sample' && (
+      {source === 'unconfigured' && (
         <p className="notice" role="status">
-          Previewing the sample catalogue. Live products in this collection appear here after the
-          catalogue CSV is imported — prices and SKUs shown are placeholders.
+          The live catalogue has not been connected yet. Published pieces in this collection appear here automatically.
         </p>
       )}
 

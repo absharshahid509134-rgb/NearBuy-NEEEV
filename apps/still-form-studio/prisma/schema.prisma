@@ -136,6 +136,7 @@ model Product {
   tags               String[]         @default([])
   seoTitle           String?
   seoDescription     String?
+  salesCount         Int              @default(0) // real paid orders only — incremented by payment webhook, never seeded/faked
   status             ProductStatus    @default(DRAFT)
   isActive           Boolean          @default(true) // storefront visibility flag; publish = status PUBLISHED && isActive
   createdAt          DateTime         @default(now())

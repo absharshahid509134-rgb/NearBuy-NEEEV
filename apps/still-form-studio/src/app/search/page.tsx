@@ -22,8 +22,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         <button type="submit">Search</button>
       </form>
 
-      {source === 'sample' && (
-        <p className="notice" role="status">Searching the sample catalogue preview.</p>
+      {source === 'unconfigured' && (
+        <p className="notice" role="status">The live catalogue has not been connected yet — search activates when pieces are published in the database.</p>
       )}
 
       {q.trim() && (

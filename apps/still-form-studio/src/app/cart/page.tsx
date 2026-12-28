@@ -20,8 +20,8 @@ export default async function CartPage() {
         <p className="lede">Pieces are printed to order after checkout — please allow a few extra days.</p>
       </header>
 
-      {source === 'sample' && (
-        <p className="notice" role="status">Sample catalogue — checkout opens once the live catalogue and payment provider are configured.</p>
+      {source === 'unconfigured' && (
+        <p className="notice" role="status">The live catalogue is not connected yet — checkout opens once published products and payments are configured.</p>
       )}
       {priced.droppedVariantIds.length > 0 && (
         <p className="notice error" role="alert">Some items are no longer available and were removed from pricing.</p>

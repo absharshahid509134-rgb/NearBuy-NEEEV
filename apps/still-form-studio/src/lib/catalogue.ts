@@ -1,11 +1,12 @@
 /**
- * Catalogue access + taxonomy.
+ * Catalogue access + taxonomy (Phase 4: database-only storefront).
  *
- * Source of truth is PostgreSQL (via Prisma) once imported. Until the owner
- * uploads the real catalogue CSV (see scripts/import-catalogue.ts) and a
- * DATABASE_URL is configured, we fall back to SAMPLE_PRODUCTS below so the
- * storefront is demonstrable. Sample SKUs are prefixed `SAMPLE-` and MUST be
- * replaced by the CSV import before launch — they are labelled in the UI.
+ * ALL storefront product data comes from PostgreSQL, PUBLISHED products
+ * only. When DATABASE_URL is unset/unreachable the storefront returns an
+ * empty catalogue with source 'unconfigured' and pages show an honest
+ * setup notice — no placeholder products are ever passed off as live.
+ * SAMPLE_PRODUCTS survives only as seed/test data (prisma/seed.ts writes
+ * them into the DB as labelled samples); it is never rendered directly.
  */
 import type { PricedVariant } from './cart';
 
@@ -19,6 +20,8 @@ export interface CatalogueVariant {
   /** Null until a real price is supplied (master-catalogue drafts) — never invented. */
   unitPricePaise: number | null;
   compareAtPaise: number | null;
+  availability: 'UNKNOWN' | 'IN_STOCK' | 'OUT_OF_STOCK' | 'PREORDER';
+  inventoryQty: number | null;
 }
 
 export interface CatalogueProduct {
@@ -29,6 +32,14 @@ export interface CatalogueProduct {
   isSample: boolean;
   /** Storefront taxonomy slug — see CATEGORIES. */
   category: string;
+  /** Supplied sub-category name (verbatim), when known. */
+  subCategory: string | null;
+  /** Real creation date from the DB — drives New Arrivals + "New" badge. */
+  createdAt: Date;
+  /** Real paid-order count. 0 until payments exist — never faked or displayed. */
+  salesCount: number;
+  /** Primary product image URL from ProductImage, when one exists. */
+  imageUrl: string | null;
   variants: CatalogueVariant[];
 }
 
@@ -69,6 +80,9 @@ export function searchCatalogue(products: CatalogueProduct[], query: string): Ca
   });
 }
 
+/** Fixed reference date for seed/test samples (DB rows get real now() on seed). */
+export const SAMPLE_CREATED_AT = new Date('2026-12-15T00:00:00.000Z');
+
 function sampleProduct(
   slug: string,
   name: string,
@@ -76,7 +90,10 @@ function sampleProduct(
   description: string,
   variants: CatalogueVariant[],
 ): CatalogueProduct {
-  return { id: `sample-${slug}`, slug, name, description, isSample: true, category, variants };
+  return {
+    id: `sample-${slug}`, slug, name, description, isSample: true, category,
+    subCategory: null, createdAt: SAMPLE_CREATED_AT, salesCount: 0, imageUrl: null, variants,
+  };
 }
 
 function v(
@@ -98,6 +115,8 @@ function v(
     color,
     unitPricePaise: pricePaise,
     compareAtPaise,
+    availability: 'UNKNOWN',
+    inventoryQty: null,
   };
 }
 
@@ -165,18 +184,26 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
   try {
     const { prisma } = await import('./prisma');
     const products = await prisma.product.findMany({
-      where: { isActive: true },
-      include: { variants: { where: { isActive: true }, orderBy: { sku: 'asc' } } },
-      orderBy: { name: 'asc' },
+      // DB-only, PUBLISHED-only: drafts (incl. the 151 master imports) never render.
+      where: { isActive: true, status: 'PUBLISHED' },
+      include: {
+        variants: { where: { isActive: true }, orderBy: { sku: 'asc' } },
+        subcategoryRef: { select: { name: true } },
+        images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
+      },
+      orderBy: { createdAt: 'desc' },
     });
-    if (products.length === 0) return null;
     return products.map((p) => ({
       id: p.id,
       slug: p.slug,
       name: p.name,
       description: p.description,
-      isSample: false,
+      isSample: p.supplierName.includes('(sample)'),
       category: p.category || 'accessories',
+      subCategory: p.subcategoryRef?.name ?? null,
+      createdAt: p.createdAt,
+      salesCount: p.salesCount,
+      imageUrl: p.images[0]?.url ?? null,
       variants: p.variants.map((variant) => ({
         variantId: variant.id,
         sku: variant.sku,
@@ -186,23 +213,74 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
         color: variant.color,
         unitPricePaise: variant.pricePaise,
         compareAtPaise: variant.compareAtPaise,
+        availability: variant.availability,
+        inventoryQty: variant.inventoryQty,
       })),
     }));
   } catch {
-    // DB configured but unreachable (e.g. sandbox without Postgres): fall back
-    // to samples for display. Checkout refuses to create orders in this state.
+    // DB unreachable: return null -> 'unconfigured'. Never substitute
+    // placeholder products for live data.
     return null;
   }
 }
 
-export async function getCatalogue(): Promise<{ products: CatalogueProduct[]; source: 'db' | 'sample' }> {
+export type CatalogueSource = 'db' | 'unconfigured';
+
+export async function getCatalogue(): Promise<{ products: CatalogueProduct[]; source: CatalogueSource }> {
   if (cachedDbProducts) return { products: cachedDbProducts, source: 'db' };
   const fromDb = await loadFromDb();
   if (fromDb) {
     cachedDbProducts = fromDb;
     return { products: fromDb, source: 'db' };
   }
-  return { products: SAMPLE_PRODUCTS, source: 'sample' };
+  return { products: [], source: 'unconfigured' };
+}
+
+/** "New" badge rule: created within the last 30 days (real DB timestamp). */
+export function isNewArrival(product: CatalogueProduct, now: Date = new Date()): boolean {
+  return now.getTime() - product.createdAt.getTime() <= 30 * 24 * 60 * 60 * 1000;
+}
+
+/** Lowest real variant price, or null when no variant has a supplied price. */
+export function productMinPrice(product: CatalogueProduct): number | null {
+  const prices = product.variants.map((variant) => variant.unitPricePaise).filter((price): price is number => price != null);
+  return prices.length > 0 ? Math.min(...prices) : null;
+}
+
+/**
+ * Real discount on the cheapest variant: only when a compare-at price
+ * strictly greater than the price exists. Returns whole percent or null.
+ */
+export function productDiscountPercent(product: CatalogueProduct): number | null {
+  let best: number | null = null;
+  for (const variant of product.variants) {
+    if (variant.unitPricePaise == null || variant.compareAtPaise == null) continue;
+    if (variant.compareAtPaise > variant.unitPricePaise) {
+      const pct = Math.round((1 - variant.unitPricePaise / variant.compareAtPaise) * 100);
+      if (best == null || pct > best) best = pct;
+    }
+  }
+  return best;
+}
+
+/** Unique supplied colour names across variants (for swatches). */
+export function productColours(product: CatalogueProduct): string[] {
+  return [...new Set(product.variants.map((variant) => variant.color).filter((c): c is string => Boolean(c)))];
+}
+
+/**
+ * Purchasable now: at least one active variant with a real price and
+ * availability not marked OUT_OF_STOCK (UNKNOWN = not supplied, treated
+ * as available for made-to-order goods; inventoryQty 0 means unavailable
+ * only when explicitly tracked).
+ */
+export function isPurchasable(product: CatalogueProduct): boolean {
+  return product.variants.some(
+    (variant) =>
+      variant.unitPricePaise != null &&
+      variant.availability !== 'OUT_OF_STOCK' &&
+      variant.inventoryQty !== 0,
+  );
 }
 
 /**

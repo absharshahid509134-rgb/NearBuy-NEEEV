@@ -38,8 +38,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <p className="pdp__price muted">Price at launch — this piece is being prepared.</p>
         )}
         {product.description && <p style={{ marginTop: 12, color: 'var(--muted)' }}>{product.description}</p>}
-        {source === 'sample' && (
-          <p className="notice" role="status">Placeholder product while the catalogue CSV is awaited. Prices and SKUs shown are samples.</p>
+        {source === 'unconfigured' && (
+          <p className="notice" role="status">This piece is being prepared. If you can see this page, its catalogue record exists but the live database connection is unavailable.</p>
         )}
 
         <AddToCartForm

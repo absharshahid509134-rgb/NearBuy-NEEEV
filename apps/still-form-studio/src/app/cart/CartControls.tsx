@@ -16,6 +16,7 @@ function readCart(): CartLine[] {
 
 function writeCart(cart: CartLine[]) {
   document.cookie = `sf_cart=${encodeURIComponent(JSON.stringify(cart))}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+  window.dispatchEvent(new Event('sf-cart-changed'));
 }
 
 export function CartControls({ variantId, qty, removeOnly = false }: { variantId: string; qty: number; removeOnly?: boolean }) {
