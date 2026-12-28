@@ -332,10 +332,24 @@ export function variantIndex(products: CatalogueProduct[]): Map<string, PricedVa
         supplierSku: variant.supplierSku,
         label: variant.label,
         unitPricePaise: variant.unitPricePaise,
+        sku: variant.sku,
+        productSlug: p.slug,
+        productName: p.name,
+        size: variant.size,
+        color: variant.color,
+        attributes: variant.attributes,
+        imageUrl: variant.imageUrl ?? p.imageUrl,
+        availability: variant.availability,
+        inventoryQty: variant.inventoryQty,
       });
     }
   }
   return map;
+}
+
+/** Find the catalogue product owning a variant (for cart variant-switching). */
+export function productForVariant(products: CatalogueProduct[], variantId: string): CatalogueProduct | undefined {
+  return products.find((p) => p.variants.some((v) => v.variantId === variantId));
 }
 
 export function isDbConfigured(): boolean {

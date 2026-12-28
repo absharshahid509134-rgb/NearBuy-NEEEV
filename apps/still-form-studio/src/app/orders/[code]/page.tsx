@@ -4,14 +4,14 @@ import { formatINR } from '@/lib/money';
 
 export const dynamic = 'force-dynamic';
 
-function timelineSteps(status: string, paymentStatus: string, podStatus?: string) {
+function timelineSteps(status: string, paymentStatus: string, podStatus?: string, paymentMethod?: string) {
   const paid = paymentStatus === 'PAID' || paymentStatus === 'AUTHORIZED';
   const inProduction = podStatus === 'IN_PRODUCTION' || podStatus === 'SUBMITTED';
   const shipped = podStatus === 'SHIPPED' || ['SHIPPED', 'DELIVERED'].includes(status);
   const delivered = status === 'DELIVERED' || podStatus === 'DELIVERED';
   return [
     { label: 'Order received', note: 'We have your details', done: true },
-    { label: 'Payment', note: paid ? 'Confirmed' : 'Pending — opens at launch', done: paid },
+    { label: 'Payment', note: paid ? 'Confirmed' : paymentMethod === 'COD' ? 'Pay at delivery' : 'Pending online payment', done: paid },
     { label: 'Printing', note: inProduction ? 'In production with our print partner' : 'Starts after payment', done: inProduction },
     { label: 'Shipped', note: shipped ? 'On its way to you' : 'Awaiting dispatch', done: shipped },
     { label: 'Delivered', note: delivered ? 'With you — enjoy quietly' : 'Not yet', done: delivered },
@@ -56,7 +56,7 @@ export default async function OrderPage({
     );
   }
 
-  const steps = timelineSteps(order.status, order.paymentStatus, order.podFulfilment?.status);
+  const steps = timelineSteps(order.status, order.paymentStatus, order.podFulfilment?.status, order.paymentMethod);
 
   return (
     <div className="wrap">
@@ -96,8 +96,17 @@ export default async function OrderPage({
               <td className="price">{formatINR(i.unitPricePaise * i.qty)}</td>
             </tr>
           ))}
+          {order.discountPaise > 0 && (
+            <tr><td>Discount{order.couponCode ? ` (${order.couponCode})` : ''}</td><td>—</td><td className="price">− {formatINR(order.discountPaise)}</td></tr>
+          )}
           <tr><td>Shipping</td><td>—</td><td className="price">{order.shippingPaise === 0 ? 'Free' : formatINR(order.shippingPaise)}</td></tr>
-          <tr><td><strong>Total</strong></td><td>—</td><td className="price"><strong>{formatINR(order.totalPaise)}</strong></td></tr>
+          {order.taxPaise > 0 && (
+            <tr><td>Taxes</td><td>—</td><td className="price">{formatINR(order.taxPaise)}</td></tr>
+          )}
+          {order.codFeePaise > 0 && (
+            <tr><td>COD fee</td><td>—</td><td className="price">{formatINR(order.codFeePaise)}</td></tr>
+          )}
+          <tr><td><strong>Total ({order.paymentMethod === 'COD' ? 'pay at delivery' : 'incl. taxes as priced'})</strong></td><td>—</td><td className="price"><strong>{formatINR(order.totalPaise)}</strong></td></tr>
         </tbody>
       </table>
 

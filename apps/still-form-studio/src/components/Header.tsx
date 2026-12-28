@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { readCartCookie } from '@/lib/cart-client';
 
 const NAV = [
   { href: '/', label: 'Home' },
@@ -17,9 +18,7 @@ const NAV = [
 
 function readBagCount(): number {
   try {
-    const raw = document.cookie.split('; ').find((c) => c.startsWith('sf_cart='))?.slice('sf_cart='.length);
-    const parsed = raw ? JSON.parse(decodeURIComponent(raw)) : [];
-    return Array.isArray(parsed) ? parsed.reduce((sum: number, l: { qty?: number }) => sum + (Number(l.qty) || 0), 0) : 0;
+    return readCartCookie().reduce((sum, l) => sum + (Number(l.qty) || 0), 0);
   } catch {
     return 0;
   }

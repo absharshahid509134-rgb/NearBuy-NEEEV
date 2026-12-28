@@ -398,3 +398,52 @@ caps) + 5/5 root · `next build` ✔ · probes: storefront 200s, PDP slugs 404 D
 sandbox). **Not verified:** live PDP rendering against seeded Postgres rows and real browser interaction
 (gallery switching, Buy Now flow) — needs a networked machine with DB; logic is unit-tested, HTTP layer is
 build-probed only.
+
+
+---
+
+## Addendum 6 — Phase 6: professional cart & checkout (2026-12-28)
+
+**Cart (`/cart`):** line images/monograms, product links, variant label + SKU, unit price; **size/colour
+(and any configured dimension) switching** via the Phase 5 variant engine — only real purchasable
+combinations selectable, server reprices on refresh; quantity stepper + direct input capped by tracked
+inventory; remove; stale/out-of-stock rows shown honestly with removal (never priced). Summary panel:
+subtotal, discount, shipping (Free or fee + "add ₹X more for free shipping"), GST line when configured,
+total. **Coupons**: apply/remove via `POST /api/coupons/validate` (server-priced, code kept in
+`sf_coupon` cookie). Cart persists 30 days in the `sf_cart` cookie ({variantId, qty} only — prices are
+never stored client-side); shared cookie helpers centralised in `src/lib/cart-client.ts`.
+
+**Checkout (`/checkout`, one page):** customer (full name, email, 10-digit Indian mobile), delivery
+(house/flat, street/area, landmark, city, state dropdown of all Indian states/UTs, PIN, country India),
+coupon, payment method; sticky server-priced order summary (images, variants, qty, unit + line prices,
+discount, shipping, GST, COD fee when chosen, total). Loading (submitting/payment/confirming), banner +
+per-field errors with retry, and success redirect to the order page. Idempotency-Key is stable across
+retries (replay returns the original order; unique-constraint race handled).
+
+**Config (`src/lib/store-config.ts`, env-driven, unit-tested):** `SHIPPING_FEE_PAISE` (₹79),
+`FREE_SHIPPING_THRESHOLD_PAISE` (₹999, after discount), `GST_RATE_BPS` (0 default; inclusive-prices
+extraction for display or exclusive add-on via `GST_PRICES_INCLUDE_TAX`), COD (`COD_ENABLED`,
+`COD_FEE_PAISE`, `COD_MAX_ORDER_PAISE`, `COD_EXCLUDED_PIN_PREFIXES`) offered **only** when enabled AND
+Qikink fulfilment is configured AND PIN/total eligible — re-checked server-side.
+
+**Payments:** Razorpay orders are created server-side against the stored total after the order is priced;
+the browser only opens the hosted modal (publishable key id + provider order id) and the callback is
+verified with HMAC-SHA256 (`/api/payments/razorpay/verify`) before the order is marked PAID and
+`Product.salesCount` is incremented by real paid quantities. `POST /api/payments/razorpay/order` powers
+the order-page "Pay now" retry. COD orders skip provider calls and stay clearly marked pay-at-delivery.
+
+**Security:** all totals recomputed server-side (`priceCart` + store config); availability/inventory
+validated (out-of-stock/zero-inventory excluded, quantities capped with adjustment notices); coupon
+usage counted transactionally inside order creation; Indian mobile/PIN/state validation in
+`src/lib/validation.ts` enforced on the server; no request bodies/addresses/secrets are logged.
+
+**Fail-closed:** checkout accepts nothing until the database is configured AND (Razorpay keys exist OR
+approved COD is available) — 503 with no order created. Live probing confirmed 503s + the 422 field-error
+shape with no DB in the sandbox; full Razorpay/COD transactions still need a networked machine with test
+keys + Postgres. Schema: migration `20261228140000_phase6_checkout` (address split, codFee, paymentMethod,
+coupon maxUses/usedCount) — hand-written, verify with `prisma migrate diff` before deploying.
+
+Verified: prisma validate ✔ · tsc clean · **62/62** app tests (+14 Phase 6) + 5/5 root · `next build` ✔
+(30 routes) · live probes (pages 200; coupon 503 without DB; invalid mobile 422; valid checkout 503
+fail-closed; payment endpoints 503). Not verified: real Razorpay/COD transactions, DB-backed
+cart→checkout→verify flow against Postgres (no DB/network for Razorpay here), browser visuals.

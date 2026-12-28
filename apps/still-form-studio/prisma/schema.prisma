@@ -80,9 +80,11 @@ model Address {
   label      String?
   line1      String
   line2      String?
+  landmark   String?
   city       String
   state      String
   pincode    String
+  country    String  @default("India")
   phone      String?
   isDefault  Boolean @default(false)
   createdAt  DateTime @default(now())
@@ -292,17 +294,23 @@ model Order {
   email           String
   phone           String
   name            String
-  addressLine1    String
-  addressLine2    String?
+  addressLine1    String // house/flat number + street/area (Phase 6 split below)
+  addressLine2    String? // retained for backward compatibility
+  houseFlat       String?
+  streetArea      String?
+  landmark        String?
   city            String
   state           String
   pincode         String
+  country         String        @default("India")
   subtotalPaise   Int
   discountPaise   Int           @default(0)
   shippingPaise   Int
   taxPaise        Int           @default(0)
+  codFeePaise     Int           @default(0)
   totalPaise      Int
   couponCode      String?
+  paymentMethod   String        @default("RAZORPAY") // RAZORPAY | COD
   status          OrderStatus   @default(PENDING_PAYMENT)
   paymentStatus   PaymentStatus @default(PENDING_PROVIDER)
   createdAt       DateTime      @default(now())
@@ -364,6 +372,8 @@ model Coupon {
   value           Int // percent (1-90) or flat paise
   minBasketPaise  Int       @default(0)
   maxDiscountPaise Int?
+  maxUses         Int? // null = unlimited until expiry
+  usedCount       Int       @default(0) // incremented transactionally at order creation
   expiresAt       DateTime?
   isActive        Boolean   @default(true)
   createdAt       DateTime  @default(now())

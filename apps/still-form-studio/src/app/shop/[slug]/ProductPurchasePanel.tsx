@@ -13,26 +13,13 @@ import {
   type VariantSelection,
 } from '@/lib/variant-engine';
 import type { CatalogueImage, CatalogueProduct } from '@/lib/catalogue';
+import { addToCart } from '@/lib/cart-client';
 
 interface PanelProps {
   product: CatalogueProduct;
   monogram: string;
 }
 
-function readCart(): { variantId: string; qty: number }[] {
-  try {
-    const raw = document.cookie.split('; ').find((c) => c.startsWith('sf_cart='))?.slice('sf_cart='.length);
-    const parsed = raw ? JSON.parse(decodeURIComponent(raw)) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeCart(cart: { variantId: string; qty: number }[]) {
-  document.cookie = `sf_cart=${encodeURIComponent(JSON.stringify(cart))}; Path=/; Max-Age=${60 * 60 * 24 * 30}; SameSite=Lax`;
-  window.dispatchEvent(new Event('sf-cart-changed'));
-}
 
 export function ProductPurchasePanel({ product, monogram }: PanelProps) {
   const router = useRouter();
@@ -72,11 +59,7 @@ export function ProductPurchasePanel({ product, monogram }: PanelProps) {
 
   function addToBag(): boolean {
     if (!selectedVariant || !purchasable) return false;
-    const cart = readCart();
-    const existing = cart.find((l) => l.variantId === selectedVariant.variantId);
-    if (existing) existing.qty = Math.min(existing.qty + qty, 99);
-    else cart.push({ variantId: selectedVariant.variantId, qty });
-    writeCart(cart);
+    addToCart(selectedVariant.variantId, qty);
     return true;
   }
 
