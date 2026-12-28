@@ -363,3 +363,38 @@ correctly 404 (DB-only); zero sample-product leakage into HTML. **Not verified:*
 real published rows (no Postgres in sandbox — run seed/import+persist flow on a networked machine), browser
 visuals, real photography/product images (none supplied), cart-count badge in a real browser (cookie logic
 unit-probed only via curl HTML).
+
+---
+
+## Addendum 5 — Phase 5: advanced product detail pages & variant engine (2026-12-28)
+
+**PDP (`/shop/[slug]`, unique DB slug, published-only):** gallery with main stage + thumbnails from
+ProductImage (variant images switch the stage when their variant is selected; monogram panel when no
+photography exists yet) · name · live selected-variant price with compare-at shown only when configured ·
+dynamic selectors · quantity (capped by tracked inventory) · **Add to Bag + Buy Now** (both write the exact
+variantId+qty to the cart cookie; checkout reprices server-side) · description · specifications table
+(category/sub-category/supplier/Qikink code when supplied/product attributes) · size guide (honest: lists
+real available sizes + fit guidance, exact cm measurements on request — none invented) · shipping +
+returns accordions · related products (same sub-category → same category) · recently viewed (localStorage,
+browser-only, renders nothing on first visit).
+
+**Variant engine (`src/lib/variant-engine.ts`, pure + tested):** dimensions are derived ONLY from real DB
+variants — Colour/Size first-class, then configured attributes (capacity, dimensions, compatibility,
+material, finish, model…) in alphabetical order with canonical size ordering (S→XXL…). Works unchanged for
+clothing, one-size accessories, drinkware (capacity), phone accessories (compatibility) and home products
+(dimensions/material). Rules: a value/combination is selectable only if a purchasable real variant matches
+(price present, not OUT_OF_STOCK, inventory ≠ 0); unavailable values render disabled; non-existent
+combinations can never be purchased; default selection prefers the first purchasable variant; variant
+images/prices/SKUs follow the matched variant. One real bug found by tests and fixed: partial selections
+must ignore unpicked dimensions in matching.
+
+**Data:** catalogue mapping now carries per-variant attributes + imageUrl, product images/attributes and
+qikinkProductCode from the DB. Admin-configurable via ProductAttribute rows (no code changes needed for
+new attribute types).
+
+**Verified by execution:** `prisma validate` ✔ · `tsc` clean · tests **48/48** (9 new variant-engine tests:
+clothing/drinkware/phone/one-size derivation, combo availability, purchasability gates, pricing, quantity
+caps) + 5/5 root · `next build` ✔ · probes: storefront 200s, PDP slugs 404 DB-only (no live product in
+sandbox). **Not verified:** live PDP rendering against seeded Postgres rows and real browser interaction
+(gallery switching, Buy Now flow) — needs a networked machine with DB; logic is unit-tested, HTTP layer is
+build-probed only.

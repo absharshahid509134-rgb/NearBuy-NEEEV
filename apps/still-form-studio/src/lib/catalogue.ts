@@ -22,6 +22,16 @@ export interface CatalogueVariant {
   compareAtPaise: number | null;
   availability: 'UNKNOWN' | 'IN_STOCK' | 'OUT_OF_STOCK' | 'PREORDER';
   inventoryQty: number | null;
+  /** Configured attributes (capacity, dimensions, compatibility, material…) — only real DB values. */
+  attributes: Record<string, string>;
+  /** Primary variant image URL, when one exists in ProductImage. */
+  imageUrl: string | null;
+}
+
+export interface CatalogueImage {
+  url: string;
+  altText: string | null;
+  variantId: string | null;
 }
 
 export interface CatalogueProduct {
@@ -40,6 +50,12 @@ export interface CatalogueProduct {
   salesCount: number;
   /** Primary product image URL from ProductImage, when one exists. */
   imageUrl: string | null;
+  /** Full gallery (product-level images have variantId null). */
+  images: CatalogueImage[];
+  /** Product-level configured attributes (material, care, capacity…). */
+  attributes: Record<string, string>;
+  /** Verbatim Qikink product code where supplied, else null. */
+  qikinkCode: string | null;
   variants: CatalogueVariant[];
 }
 
@@ -92,7 +108,8 @@ function sampleProduct(
 ): CatalogueProduct {
   return {
     id: `sample-${slug}`, slug, name, description, isSample: true, category,
-    subCategory: null, createdAt: SAMPLE_CREATED_AT, salesCount: 0, imageUrl: null, variants,
+    subCategory: null, createdAt: SAMPLE_CREATED_AT, salesCount: 0, imageUrl: null,
+    images: [], attributes: {}, qikinkCode: null, variants,
   };
 }
 
@@ -117,6 +134,8 @@ function v(
     compareAtPaise,
     availability: 'UNKNOWN',
     inventoryQty: null,
+    attributes: {},
+    imageUrl: null,
   };
 }
 
@@ -187,9 +206,17 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
       // DB-only, PUBLISHED-only: drafts (incl. the 151 master imports) never render.
       where: { isActive: true, status: 'PUBLISHED' },
       include: {
-        variants: { where: { isActive: true }, orderBy: { sku: 'asc' } },
+        variants: {
+          where: { isActive: true },
+          orderBy: { sku: 'asc' },
+          include: {
+            attributes: true,
+            images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
+          },
+        },
         subcategoryRef: { select: { name: true } },
         images: { orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
+        attributes: true,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -204,6 +231,11 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
       createdAt: p.createdAt,
       salesCount: p.salesCount,
       imageUrl: p.images[0]?.url ?? null,
+      images: p.images.map((image) => ({ url: image.url, altText: image.altText, variantId: image.variantId })),
+      attributes: Object.fromEntries(
+        p.attributes.filter((a) => a.variantId == null).map((a) => [a.key, a.value]),
+      ),
+      qikinkCode: p.qikinkProductCode,
       variants: p.variants.map((variant) => ({
         variantId: variant.id,
         sku: variant.sku,
@@ -215,6 +247,8 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
         compareAtPaise: variant.compareAtPaise,
         availability: variant.availability,
         inventoryQty: variant.inventoryQty,
+        attributes: Object.fromEntries(variant.attributes.map((a) => [a.key, a.value])),
+        imageUrl: variant.images[0]?.url ?? null,
       })),
     }));
   } catch {

@@ -36,6 +36,7 @@ clearly labelled until the real CSV is imported.
 | Area | State |
 |---|---|
 | Storefront (home/shop/PDP) | DB-only & PUBLISHED-only (Phase 4): full 17-section homepage, filterable/sortable/paginated Shop, cards with real badges/swatches. No DB -> honest 'being prepared' state, zero placeholder products |
+| Product pages (Phase 5) | Gallery+thumbnails with variant-image switching, data-driven variant engine (colour/size/capacity/compatibility/dimensions/material - only real DB combinations selectable, unavailable disabled), live variant pricing, Add to Bag/Buy Now, specs, size guide, related + recently viewed |
 | Cart | Working — guest cookie cart, always repriced on the server (`src/lib/cart.ts`) |
 | Checkout / orders | Code complete; needs PostgreSQL (`DATABASE_URL`) + imported catalogue. Refuses with 503 otherwise — no fake orders |
 | Account / tracking | Guest lookup by order code + email (works once DB exists); full accounts are Phase 3 |
