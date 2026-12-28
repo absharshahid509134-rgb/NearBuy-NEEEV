@@ -1,5 +1,5 @@
 /**
- * Catalogue access.
+ * Catalogue access + taxonomy.
  *
  * Source of truth is PostgreSQL (via Prisma) once imported. Until the owner
  * uploads the real catalogue CSV (see scripts/import-catalogue.ts) and a
@@ -22,10 +22,59 @@ export interface CatalogueProduct {
   name: string;
   description: string | null;
   isSample: boolean;
+  /** Storefront taxonomy slug — see CATEGORIES. */
+  category: string;
   variants: CatalogueVariant[];
 }
 
-function sampleVariant(
+export interface CategoryInfo {
+  slug: string;
+  name: string;
+  tagline: string;
+  monogram: string;
+}
+
+/** The storefront taxonomy (Phase 2). DB products carry one of these slugs. */
+export const CATEGORIES: CategoryInfo[] = [
+  { slug: 'men', name: 'Men', tagline: 'Considered essentials, printed to order.', monogram: 'M' },
+  { slug: 'women', name: 'Women', tagline: 'Soft forms and quiet statements.', monogram: 'W' },
+  { slug: 'kids', name: 'Kids', tagline: 'Small sizes, same calm palette.', monogram: 'K' },
+  { slug: 'accessories', name: 'Accessories', tagline: 'The everyday carry, refined.', monogram: 'A' },
+  { slug: 'home-living', name: 'Home & Living', tagline: 'For rooms that breathe.', monogram: 'H' },
+  { slug: 'drinkware', name: 'Drinkware', tagline: 'Morning rituals, made beautiful.', monogram: 'D' },
+  { slug: 'stationery', name: 'Stationery', tagline: 'Paper goods for slow thinking.', monogram: 'S' },
+  { slug: 'pets', name: 'Pet Collection', tagline: 'For the quiet companions.', monogram: 'P' },
+];
+
+export function categoryBySlug(slug: string): CategoryInfo | undefined {
+  return CATEGORIES.find((c) => c.slug === slug);
+}
+
+export function productsInCategory(products: CatalogueProduct[], slug: string): CatalogueProduct[] {
+  return products.filter((p) => p.category === slug);
+}
+
+/** Case-insensitive search over name, description and category name. */
+export function searchCatalogue(products: CatalogueProduct[], query: string): CatalogueProduct[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return products;
+  return products.filter((p) => {
+    const cat = categoryBySlug(p.category)?.name ?? p.category;
+    return `${p.name} ${p.description ?? ''} ${cat}`.toLowerCase().includes(q);
+  });
+}
+
+function sampleProduct(
+  slug: string,
+  name: string,
+  category: string,
+  description: string,
+  variants: CatalogueVariant[],
+): CatalogueProduct {
+  return { id: `sample-${slug}`, slug, name, description, isSample: true, category, variants };
+}
+
+function v(
   productName: string,
   id: string,
   sku: string,
@@ -48,39 +97,60 @@ function sampleVariant(
 }
 
 export const SAMPLE_PRODUCTS: CatalogueProduct[] = [
-  {
-    id: 'sample-tee',
-    slug: 'still-form-tee',
-    name: 'Still Form Studio Tee',
-    description: 'Sample product — replaced when the real catalogue CSV is imported.',
-    isSample: true,
-    variants: [
-      sampleVariant('Still Form Studio Tee', 'sample-tee-m', 'SAMPLE-TEE-M', 'SAMPLE-SKU-TEE-M', 'M', 'White', 799_00, 999_00),
-      sampleVariant('Still Form Studio Tee', 'sample-tee-l', 'SAMPLE-TEE-L', 'SAMPLE-SKU-TEE-L', 'L', 'White', 799_00, 999_00),
-      sampleVariant('Still Form Studio Tee', 'sample-tee-xl', 'SAMPLE-TEE-XL', 'SAMPLE-SKU-TEE-XL', 'XL', 'Black', 849_00, 1049_00),
-    ],
-  },
-  {
-    id: 'sample-sweatshirt',
-    slug: 'still-form-sweatshirt',
-    name: 'Still Form Studio Sweatshirt',
-    description: 'Sample product — replaced when the real catalogue CSV is imported.',
-    isSample: true,
-    variants: [
-      sampleVariant('Still Form Studio Sweatshirt', 'sample-sw-m', 'SAMPLE-SW-M', 'SAMPLE-SKU-SW-M', 'M', 'Grey', 1499_00, 1899_00),
-      sampleVariant('Still Form Studio Sweatshirt', 'sample-sw-l', 'SAMPLE-SW-L', 'SAMPLE-SKU-SW-L', 'L', 'Grey', 1499_00, 1899_00),
-    ],
-  },
-  {
-    id: 'sample-tote',
-    slug: 'still-form-tote',
-    name: 'Still Form Studio Tote',
-    description: 'Sample product — replaced when the real catalogue CSV is imported.',
-    isSample: true,
-    variants: [
-      sampleVariant('Still Form Studio Tote', 'sample-tote-os', 'SAMPLE-TOTE-OS', 'SAMPLE-SKU-TOTE-OS', null, 'Natural', 599_00, 749_00),
-    ],
-  },
+  sampleProduct('essential-tee', 'The Essential Tee', 'men', 'A midweight cotton tee with a clean chest print. Printed to order in India.', [
+    v('The Essential Tee', 'sample-tee-m', 'SAMPLE-TEE-M', 'SAMPLE-SKU-TEE-M', 'M', 'Ivory', 799_00, 999_00),
+    v('The Essential Tee', 'sample-tee-l', 'SAMPLE-TEE-L', 'SAMPLE-SKU-TEE-L', 'L', 'Ivory', 799_00, 999_00),
+    v('The Essential Tee', 'sample-tee-xl', 'SAMPLE-TEE-XL', 'SAMPLE-SKU-TEE-XL', 'XL', 'Charcoal', 849_00, 1049_00),
+  ]),
+  sampleProduct('heavyweight-hoodie', 'Heavyweight Hoodie', 'men', 'Brushed-fleece hoodie with a tonal studio mark. Made when you order it.', [
+    v('Heavyweight Hoodie', 'sample-hood-m', 'SAMPLE-HOOD-M', 'SAMPLE-SKU-HOOD-M', 'M', 'Charcoal', 1899_00, 2299_00),
+    v('Heavyweight Hoodie', 'sample-hood-l', 'SAMPLE-HOOD-L', 'SAMPLE-SKU-HOOD-L', 'L', 'Charcoal', 1899_00, 2299_00),
+  ]),
+  sampleProduct('relaxed-tee', 'Relaxed Tee', 'women', 'A softly structured tee with a small-form chest print.', [
+    v('Relaxed Tee', 'sample-rtee-s', 'SAMPLE-RTEE-S', 'SAMPLE-SKU-RTEE-S', 'S', 'Sand', 749_00, 949_00),
+    v('Relaxed Tee', 'sample-rtee-m', 'SAMPLE-RTEE-M', 'SAMPLE-SKU-RTEE-M', 'M', 'Sand', 749_00, 949_00),
+    v('Relaxed Tee', 'sample-rtee-l', 'SAMPLE-RTEE-L', 'SAMPLE-SKU-RTEE-L', 'L', 'Ivory', 749_00, 949_00),
+  ]),
+  sampleProduct('studio-sweatshirt', 'Studio Sweatshirt', 'women', 'Garment-washed sweatshirt with an embroidered-look print.', [
+    v('Studio Sweatshirt', 'sample-sw-m', 'SAMPLE-SW-M', 'SAMPLE-SKU-SW-M', 'M', 'Oat', 1499_00, 1899_00),
+    v('Studio Sweatshirt', 'sample-sw-l', 'SAMPLE-SW-L', 'SAMPLE-SKU-SW-L', 'L', 'Oat', 1499_00, 1899_00),
+  ]),
+  sampleProduct('kids-form-tee', 'Kids Form Tee', 'kids', 'Soft-hand tee for small forms. Printed to order.', [
+    v('Kids Form Tee', 'sample-ktee-4', 'SAMPLE-KTEE-4', 'SAMPLE-SKU-KTEE-4', '4–5 yrs', 'Ivory', 549_00, 699_00),
+    v('Kids Form Tee', 'sample-ktee-7', 'SAMPLE-KTEE-7', 'SAMPLE-SKU-KTEE-7', '7–8 yrs', 'Sand', 549_00, 699_00),
+  ]),
+  sampleProduct('canvas-tote', 'Canvas Tote', 'accessories', 'Heavyweight canvas tote with a minimal front print.', [
+    v('Canvas Tote', 'sample-tote-os', 'SAMPLE-TOTE-OS', 'SAMPLE-SKU-TOTE-OS', null, 'Natural', 599_00, 749_00),
+  ]),
+  sampleProduct('studio-cap', 'Studio Cap', 'accessories', 'Six-panel cotton cap with a small centre mark.', [
+    v('Studio Cap', 'sample-cap-os', 'SAMPLE-CAP-OS', 'SAMPLE-SKU-CAP-OS', null, 'Charcoal', 499_00, 649_00),
+  ]),
+  sampleProduct('form-cushion-cover', 'Form Cushion Cover', 'home-living', 'Linen-blend cushion cover with a line-form print. Cover only.', [
+    v('Form Cushion Cover', 'sample-cush-45', 'SAMPLE-CUSH-45', 'SAMPLE-SKU-CUSH-45', '45 × 45 cm', 'Ivory', 899_00, 1099_00),
+  ]),
+  sampleProduct('line-art-poster', 'Line Art Poster', 'home-living', 'A3 matte poster, single line-form artwork. Frame not included.', [
+    v('Line Art Poster', 'sample-poster-a3', 'SAMPLE-POSTER-A3', 'SAMPLE-SKU-POSTER-A3', 'A3', 'Ivory', 649_00, 799_00),
+  ]),
+  sampleProduct('studio-mug', 'Studio Mug', 'drinkware', '320 ml ceramic mug with a quiet form print.', [
+    v('Studio Mug', 'sample-mug-320', 'SAMPLE-MUG-320', 'SAMPLE-SKU-MUG-320', '320 ml', 'Ivory', 449_00, 549_00),
+  ]),
+  sampleProduct('steel-bottle', 'Steel Bottle 750', 'drinkware', 'Vacuum-insulated steel bottle with a minimal wrap print.', [
+    v('Steel Bottle 750', 'sample-bottle-750', 'SAMPLE-BOTTLE-750', 'SAMPLE-SKU-BOTTLE-750', '750 ml', 'Matte Black', 999_00, 1249_00),
+  ]),
+  sampleProduct('form-notebook', 'Form Notebook A5', 'stationery', 'Lay-flat A5 notebook, 192 dotted pages.', [
+    v('Form Notebook A5', 'sample-nb-a5', 'SAMPLE-NB-A5', 'SAMPLE-SKU-NB-A5', 'A5', 'Sand', 399_00, 499_00),
+  ]),
+  sampleProduct('dot-journal', 'Dot Journal', 'stationery', 'A5 dot-grid journal with a cloth-bound spine.', [
+    v('Dot Journal', 'sample-journal-a5', 'SAMPLE-JOURNAL-A5', 'SAMPLE-SKU-JOURNAL-A5', 'A5', 'Charcoal', 499_00, 599_00),
+  ]),
+  sampleProduct('pet-bandana', 'Pet Bandana', 'pets', 'Soft cotton bandana with a small paw-form print.', [
+    v('Pet Bandana', 'sample-bandana-s', 'SAMPLE-BANDANA-S', 'SAMPLE-SKU-BANDANA-S', 'S', 'Sand', 349_00, 449_00),
+    v('Pet Bandana', 'sample-bandana-m', 'SAMPLE-BANDANA-M', 'SAMPLE-SKU-BANDANA-M', 'M', 'Sand', 349_00, 449_00),
+  ]),
+  sampleProduct('pet-studio-tee', 'Pet Studio Tee', 'pets', 'A tiny tee for very good models. Printed to order.', [
+    v('Pet Studio Tee', 'sample-petee-s', 'SAMPLE-PETEE-S', 'SAMPLE-SKU-PETEE-S', 'S', 'Ivory', 449_00, 549_00),
+    v('Pet Studio Tee', 'sample-petee-m', 'SAMPLE-PETEE-M', 'SAMPLE-SKU-PETEE-M', 'M', 'Ivory', 449_00, 549_00),
+  ]),
 ];
 
 let cachedDbProducts: CatalogueProduct[] | null = null;
@@ -101,15 +171,16 @@ async function loadFromDb(): Promise<CatalogueProduct[] | null> {
       name: p.name,
       description: p.description,
       isSample: false,
-      variants: p.variants.map((v) => ({
-        variantId: v.id,
-        sku: v.sku,
-        supplierSku: v.supplierSku,
-        label: `${p.name} (${[v.size, v.color].filter(Boolean).join(' · ') || v.sku})`,
-        size: v.size,
-        color: v.color,
-        unitPricePaise: v.pricePaise,
-        compareAtPaise: v.compareAtPaise,
+      category: p.category || 'accessories',
+      variants: p.variants.map((variant) => ({
+        variantId: variant.id,
+        sku: variant.sku,
+        supplierSku: variant.supplierSku,
+        label: `${p.name} (${[variant.size, variant.color].filter(Boolean).join(' · ') || variant.sku})`,
+        size: variant.size,
+        color: variant.color,
+        unitPricePaise: variant.pricePaise,
+        compareAtPaise: variant.compareAtPaise,
       })),
     }));
   } catch {
@@ -131,7 +202,7 @@ export async function getCatalogue(): Promise<{ products: CatalogueProduct[]; so
 
 export function variantIndex(products: CatalogueProduct[]): Map<string, CatalogueVariant> {
   const map = new Map<string, CatalogueVariant>();
-  for (const p of products) for (const v of p.variants) map.set(v.variantId, v);
+  for (const p of products) for (const variant of p.variants) map.set(variant.variantId, variant);
   return map;
 }
 

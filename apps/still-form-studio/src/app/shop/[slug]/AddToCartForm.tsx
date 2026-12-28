@@ -31,24 +31,35 @@ export function AddToCartForm({ variants }: { variants: VariantOption[] }) {
     router.refresh();
   }
 
-  if (variants.length === 0) return <p className="notice error">No variants available for this product yet.</p>;
+  if (variants.length === 0) return <p className="notice error">No variants available for this piece yet.</p>;
+  const selected = variants.find((variant) => variant.variantId === variantId);
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); add(); }}>
-      <label>
-        Variant
-        <select value={variantId} onChange={(e) => setVariantId(e.target.value)}>
-          {variants.map((v) => (
-            <option key={v.variantId} value={v.variantId}>{v.label} — {v.priceLabel}</option>
-          ))}
-        </select>
-      </label>
-      <label className="qty">
+      <span className="field-label" id="variant-label">Select variant</span>
+      <div className="variant-pills" role="group" aria-labelledby="variant-label">
+        {variants.map((variant) => (
+          <button
+            key={variant.variantId}
+            type="button"
+            className="variant-pill"
+            aria-pressed={variantId === variant.variantId}
+            onClick={() => { setVariantId(variant.variantId); setDone(false); }}
+          >
+            {variant.label}
+          </button>
+        ))}
+      </div>
+      {selected && <p className="muted" style={{ marginTop: 10 }}>{selected.priceLabel}</p>}
+      <label style={{ maxWidth: 140 }}>
         Quantity
         <input type="number" min={1} max={99} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(99, Number(e.target.value) || 1)))} />
       </label>
-      <p><button className="btn" type="submit" disabled={!variantId}>Add to bag</button></p>
-      {done && <p role="status">Added. <a href="/cart">View bag →</a></p>}
+      <p style={{ marginTop: 24 }}>
+        <button className="btn" type="submit" disabled={!variantId}>Add to Bag</button>
+      </p>
+      {done && <p role="status" style={{ marginTop: 12 }}>Added to your bag. <a href="/cart">View bag →</a></p>}
+      <p className="muted" style={{ marginTop: 12, fontSize: 14 }}>Printed to order after payment confirmation. Taxes included in MRP.</p>
     </form>
   );
 }

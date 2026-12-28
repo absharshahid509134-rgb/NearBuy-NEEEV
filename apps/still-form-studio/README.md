@@ -10,6 +10,27 @@ print order.**
 > `site.*`, `home.*`, …) is archived reference material only. This app is the
 > active codebase; see `/PHASE1-STILL-FORM-AUDIT.md` at the repo root.
 
+## Design system (Phase 2 UI)
+
+Premium minimalist editorial system in `src/app/globals.css` — the single
+source every page shares. Tokens: warm ivory `#FAF7F1`, beige `#ECE5D8`,
+charcoal `#262320`, ink `#171512`, muted bronze accent used sparingly.
+Typography: Fraunces (display serif) + Inter (text), self-hosted via
+Fontsource. 4px spacing scale, 1280px container, product imagery at 4:5,
+breakpoints at 1080px / 760px / 520px. Motion is limited to slow fades,
+nav underline grows and a subtle card settle — all off under
+`prefers-reduced-motion`. Components: `Header` (announcement bar, category
+nav, mobile menu), `Footer` (brand statement, shop/help/studio columns,
+newsletter), `ProductCard`, `CategoryPage`, `RevealObserver`.
+
+**Pages:** Home · Shop All (`/shop`) · Men · Women · Kids · Accessories ·
+Home & Living · Drinkware · Stationery · Pet Collection · Product Details
+(`/shop/[slug]`) · Search (`/search?q=`) · Cart · Checkout · My Account
+(`/account`) · Order Tracking (`/track` → `/orders/[code]`) · About ·
+Contact · FAQ · Shipping / Returns / Privacy / Terms (`/policies/*`).
+All return 200 in the production build; category/sample products are
+clearly labelled until the real CSV is imported.
+
 ## Status (honest)
 
 | Area | State |
@@ -17,6 +38,8 @@ print order.**
 | Storefront (home/shop/PDP) | Working — shows DB catalogue, or clearly-labelled SAMPLE products until the CSV is imported |
 | Cart | Working — guest cookie cart, always repriced on the server (`src/lib/cart.ts`) |
 | Checkout / orders | Code complete; needs PostgreSQL (`DATABASE_URL`) + imported catalogue. Refuses with 503 otherwise — no fake orders |
+| Account / tracking | Guest lookup by order code + email (works once DB exists); full accounts are Phase 3 |
+| Contact / newsletter | Validated intake via `/api/contact`; stores to DB when configured, honest 503 otherwise |
 | Admin | Single-admin env-password login (`ADMIN_EMAIL`/`ADMIN_PASSWORD`), order list. Full user auth is Phase 3 |
 | Razorpay | Adapter + signature verification (unit-tested); network calls fail closed until test keys exist |
 | Qikink POD | Payload builder keyed by preserved `supplierSku` (unit-tested); endpoint contract to confirm against Qikink docs once the account exists |

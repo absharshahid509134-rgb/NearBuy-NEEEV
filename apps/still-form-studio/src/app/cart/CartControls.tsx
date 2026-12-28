@@ -33,9 +33,9 @@ export function CartControls({ variantId, qty, removeOnly = false }: { variantId
   }
   return (
     <span className="row">
-      <button className="btn secondary" type="button" aria-label="Decrease quantity" onClick={() => update(qty - 1)}>−</button>
+      <button className="btn btn--outline btn--sm" type="button" aria-label="Decrease quantity" onClick={() => update(qty - 1)}>−</button>
       <strong>{qty}</strong>
-      <button className="btn secondary" type="button" aria-label="Increase quantity" onClick={() => update(qty + 1)}>+</button>
+      <button className="btn btn--outline btn--sm" type="button" aria-label="Increase quantity" onClick={() => update(qty + 1)}>+</button>
     </span>
   );
 }

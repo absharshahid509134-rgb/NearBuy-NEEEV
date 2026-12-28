@@ -25,8 +25,8 @@ export default async function AdminPage() {
   }
 
   return (
-    <>
-      <h1>Admin — Orders</h1>
+    <div className="wrap">
+      <header className="page-head"><h1>Admin — Orders</h1></header>
       {!isDbConfigured() && (
         <p className="notice" role="status">Database not configured (DATABASE_URL missing). Orders will appear here once Postgres is connected and the catalogue imported.</p>
       )}
@@ -50,8 +50,8 @@ export default async function AdminPage() {
         </table>
       )}
       <form action="/api/admin/logout" method="post">
-        <p><button className="btn secondary" type="submit">Sign out</button></p>
+        <p><button className="btn btn--outline" type="submit">Sign out</button></p>
       </form>
-    </>
+    </div>
   );
 }

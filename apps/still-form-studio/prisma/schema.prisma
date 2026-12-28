@@ -80,6 +80,7 @@ model Product {
   slug        String           @unique
   name        String
   description String?
+  category    String           @default("accessories") // taxonomy slug: men|women|kids|accessories|home-living|drinkware|stationery|pets
   isActive    Boolean          @default(true)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt

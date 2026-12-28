@@ -282,3 +282,24 @@ machine: `docker compose up -d && npm i && npm run db:generate && npm run db:mig
 Razorpay/Qikink live calls are **untested by design** (no accounts yet); their endpoints must be reconciled
 with official docs when keys arrive. Next steps for the owner: upload the catalogue CSV, provide a database
 host + `ADMIN_*` secrets via environment (never git), then Razorpay test keys and Qikink account/docs.
+
+---
+
+## Addendum 2 — Phase 2 UI: premium brand identity & design system (2026-12-28)
+
+**Brief implemented in `apps/still-form-studio/`:** “A Quieter Kind of Statement” — warm ivory/beige/charcoal
+palette, Fraunces + Inter self-hosted (Fontsource), editorial layouts, 4:5 product ratio, 4px spacing scale,
+1080/760/520px breakpoints, quiet motion only (fades + underline grows, reduced-motion respected).
+Shared components: Header (announcement bar, category nav, mobile menu), Footer (statement + columns +
+newsletter), ProductCard, CategoryPage, RevealObserver. All 23 requested pages exist:
+Home, Shop All, Men, Women, Kids, Accessories, Home & Living, Drinkware, Stationery, Pet Collection,
+Product Details, Search, Cart, Checkout, My Account, Order Tracking, About, Contact, FAQ,
+Shipping / Returns / Privacy / Terms policies. Catalogue gained a `category` taxonomy (Prisma + samples);
+sample catalogue now spans all 8 collections with SAMPLE- SKUs clearly labelled.
+
+**Verified by execution:** `prisma validate` ✔ · `tsc --noEmit` clean · app tests **25/25** (incl. taxonomy/
+search) · root tests 5/5 · `next build` ✔ (27 routes) · live probes: every requested page HTTP 200,
+unknown policy 404, contact/checkout APIs honest 503 without DB. **Not verified:** visual/browser rendering
+(no browser automation in sandbox — HTTP + build level only), live DB end-to-end (same sandbox limits as
+Addendum 1), real product photography (none supplied; tonal monogram cards are the intentional placeholder
+system until real photos/CSV arrive). Contact/newsletter store to DB when configured; until then they say so.
