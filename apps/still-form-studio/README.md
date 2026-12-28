@@ -45,6 +45,36 @@ clearly labelled until the real CSV is imported.
 | Qikink POD | Payload builder keyed by preserved `supplierSku` (unit-tested); endpoint contract to confirm against Qikink docs once the account exists |
 | Catalogue import | CSV importer ready (`npm run catalogue:import`) — awaiting your spreadsheet |
 
+## Master catalogue — 151 products (Phase 3)
+
+The owner's uploaded catalogue is transcribed verbatim in
+`src/lib/master-catalogue.ts`: **151 products · 10 main categories ·
+25 subcategories · 79 with a supplied Qikink code · 72 without** (kept
+null — never invented). Schema (`prisma/schema.prisma`) now models
+Category/Subcategory with verbatim names, Product (slug, supplier,
+`qikinkProductCode`, `sourceRow`, tags, SEO fields, `status`), variants
+(size/colour nullable, variant price nullable, `inventoryQty`,
+`availability` defaulting to UNKNOWN), ProductImage, ProductAttribute
+(capacity/dimensions/compatibility…), SupplierReference,
+SupplierVariantReference, and Collections. Migration:
+`prisma/migrations/20261228120000_master_catalogue/` (hand-written —
+verify with `prisma migrate diff` on a networked machine).
+
+```bash
+npm run catalogue:import-master                                   # dry-run report (151 · 79 · 72)
+npm run catalogue:import-master -- --report=imports/report.json   # + JSON error/warning report
+npm run catalogue:import-master -- --apply                        # idempotent upsert as DRAFT (needs DATABASE_URL)
+npm run catalogue:export                                          # CSV manifest (151 rows)
+```
+
+Imported products start **unpublished (DRAFT, isActive=false) with no
+variants** — the upload supplied no prices/sizes/colours/images, so none
+are invented; variants arrive later via the variant CSV importer.
+`/admin/products` shows the expected-vs-database count (must read 151)
+once signed in. ⚠️ One supplied-data anomaly is flagged, preserved
+verbatim: S.No 151 “Unisex Dog T-Shirts” code arrived as `w` — please
+confirm the full code.
+
 ## Run locally
 
 ```bash

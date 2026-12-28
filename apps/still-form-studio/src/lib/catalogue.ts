@@ -9,10 +9,15 @@
  */
 import type { PricedVariant } from './cart';
 
-export interface CatalogueVariant extends PricedVariant {
+export interface CatalogueVariant {
+  variantId: string;
   sku: string;
+  supplierSku: string;
+  label: string;
   size: string | null;
   color: string | null;
+  /** Null until a real price is supplied (master-catalogue drafts) — never invented. */
+  unitPricePaise: number | null;
   compareAtPaise: number | null;
 }
 
@@ -200,9 +205,24 @@ export async function getCatalogue(): Promise<{ products: CatalogueProduct[]; so
   return { products: SAMPLE_PRODUCTS, source: 'sample' };
 }
 
-export function variantIndex(products: CatalogueProduct[]): Map<string, CatalogueVariant> {
-  const map = new Map<string, CatalogueVariant>();
-  for (const p of products) for (const variant of p.variants) map.set(variant.variantId, variant);
+/**
+ * Pricing index for cart/checkout. Variants without a supplied price are
+ * excluded (they cannot be priced — priceCart will report them as dropped
+ * if a stale cart references one). Prices are never invented.
+ */
+export function variantIndex(products: CatalogueProduct[]): Map<string, PricedVariant> {
+  const map = new Map<string, PricedVariant>();
+  for (const p of products) {
+    for (const variant of p.variants) {
+      if (variant.unitPricePaise == null) continue;
+      map.set(variant.variantId, {
+        variantId: variant.variantId,
+        supplierSku: variant.supplierSku,
+        label: variant.label,
+        unitPricePaise: variant.unitPricePaise,
+      });
+    }
+  }
   return map;
 }
 

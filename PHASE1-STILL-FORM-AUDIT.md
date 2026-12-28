@@ -303,3 +303,35 @@ unknown policy 404, contact/checkout APIs honest 503 without DB. **Not verified:
 (no browser automation in sandbox — HTTP + build level only), live DB end-to-end (same sandbox limits as
 Addendum 1), real product photography (none supplied; tonal monogram cards are the intentional placeholder
 system until real photos/CSV arrive). Contact/newsletter store to DB when configured; until then they say so.
+
+---
+
+## Addendum 3 — Phase 3: master catalogue (151 products) & database (2026-12-28)
+
+**Source:** owner-uploaded list (151 rows: S.No, Main Category, Sub-Category, Product Name, SKU/Code).
+Transcribed verbatim into `apps/still-form-studio/src/lib/master-catalogue.ts` — every supplied name,
+category, subcategory and Qikink code preserved; “—” became null (never invented). Re-running the importer
+is idempotent (upsert by slug + sourceRow); imports land as **DRAFT/unpublished with zero variants** because
+the upload supplied no prices, sizes, colours, images or availability — none were generated.
+
+**Verified counts (script + tests):** 151 products · **79 with code / 72 without** (matches owner's stated
+split exactly) · 10 main categories (Men & Unisex 42, Women 24, Kids 9, Headwear 11, Bags 8, Accessories &
+Tech 19, Drinkware 8, Home & Living 19, Stationery 9, Pets 2) · 25 subcategories · S.No 1–151 consecutive ·
+zero duplicate codes/names. **One anomaly flagged & preserved:** S.No 151 “Unisex Dog T-Shirts” code arrived
+as the single character `w` (presumed truncated in the upload) — kept verbatim, warned in every report,
+owner confirmation requested. Slugs are deterministic from names; collisions would suffix `-${sno}`.
+
+**Schema (Phase 3):** Category/Subcategory (verbatim names, slug uniques), Product (+supplierName,
+qikinkProductCode unique-nullable, sourceRow unique, tags, seoTitle/Description, status DRAFT/PUBLISHED/
+ARCHIVED, category/subcategory relations; legacy storefront slug synced via mapping), ProductVariant
+(pricePaise now nullable, inventoryQty nullable, availability UNKNOWN default, size/colour nullable),
+ProductImage, ProductAttribute (capacity/dimensions/compatibility…), SupplierReference,
+SupplierVariantReference, Collection/ProductCollection. Storefront reads PUBLISHED only. Migration
+`20261228120000_master_catalogue` is hand-written (sandbox has no Prisma engine network) — **must be
+verified with `prisma migrate diff` on a networked machine** before production use; no live DB exists in
+this sandbox, so `--apply` was NOT executed here (dry-run + report + CSV export were). Admin
+`/admin/products` enforces the expected count of 151.
+
+**Verified by execution:** transcription counts above · `prisma validate` ✔ · `tsc` clean · tests **33/33**
+app (incl. 8 new master-catalogue tests) + 5/5 root · importer dry-run & JSON report ✔ · CSV export 152
+lines ✔ · `next build` ✔ · preview probes 200 (storefront/samples unaffected), `/admin/products` 307→login.

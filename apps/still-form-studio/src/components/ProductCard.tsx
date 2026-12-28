@@ -16,11 +16,13 @@ export function ProductCard({ product }: { product: CatalogueProduct }) {
       <div className="product-card__body">
         <p className="product-card__cat">{category?.name ?? product.category}</p>
         <h3 className="product-card__name">{product.name}</h3>
-        {first && (
+        {first && first.unitPricePaise != null ? (
           <p className="product-card__price price">
             {formatINR(first.unitPricePaise)}
             {first.compareAtPaise != null && <s>{formatINR(first.compareAtPaise)}</s>}
           </p>
+        ) : (
+          <p className="product-card__price muted">Price at launch</p>
         )}
         <p className="product-card__variants">
           {product.variants.length} variant{product.variants.length === 1 ? '' : 's'} · printed to order

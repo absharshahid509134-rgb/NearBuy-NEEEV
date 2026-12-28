@@ -12,8 +12,8 @@ async function main() {
   for (const product of SAMPLE_PRODUCTS) {
     const created = await prisma.product.upsert({
       where: { slug: product.slug },
-      update: { name: product.name, description: product.description, category: product.category, isActive: true },
-      create: { slug: product.slug, name: product.name, description: product.description, category: product.category },
+      update: { name: product.name, description: product.description, category: product.category, isActive: true, status: 'PUBLISHED', supplierName: 'Still Form Studio (sample)' },
+      create: { slug: product.slug, name: product.name, description: product.description, category: product.category, status: 'PUBLISHED', supplierName: 'Still Form Studio (sample)' },
     });
     for (const variant of product.variants) {
       await prisma.productVariant.upsert({

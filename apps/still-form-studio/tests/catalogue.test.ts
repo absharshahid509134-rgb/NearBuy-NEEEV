@@ -15,7 +15,7 @@ test('taxonomy: every sample product belongs to a known category', () => {
     assert.ok(p.variants.length > 0, `${p.slug} has no variants`);
     for (const variant of p.variants) {
       assert.ok(variant.supplierSku.startsWith('SAMPLE-'), 'sample SKUs must stay labelled SAMPLE-');
-      assert.ok(Number.isInteger(variant.unitPricePaise) && variant.unitPricePaise > 0);
+      assert.ok(variant.unitPricePaise == null || (Number.isInteger(variant.unitPricePaise) && variant.unitPricePaise > 0));
     }
   }
 });

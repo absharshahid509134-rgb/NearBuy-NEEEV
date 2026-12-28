@@ -29,11 +29,13 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         </p>
         <span className="eyebrow">{product.isSample ? 'Sample piece' : 'Print on demand'}</span>
         <h1 style={{ marginTop: 10 }}>{product.name}</h1>
-        {first && (
+        {first && first.unitPricePaise != null ? (
           <p className="pdp__price price">
             {formatINR(first.unitPricePaise)}
             {first.compareAtPaise != null && <s>{formatINR(first.compareAtPaise)}</s>}
           </p>
+        ) : (
+          <p className="pdp__price muted">Price at launch — this piece is being prepared.</p>
         )}
         {product.description && <p style={{ marginTop: 12, color: 'var(--muted)' }}>{product.description}</p>}
         {source === 'sample' && (
@@ -44,7 +46,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           variants={product.variants.map((variant) => ({
             variantId: variant.variantId,
             label: [variant.size, variant.color].filter(Boolean).join(' · ') || variant.sku,
-            priceLabel: formatINR(variant.unitPricePaise) + (variant.compareAtPaise != null ? ` (was ${formatINR(variant.compareAtPaise)})` : ''),
+            priceLabel: variant.unitPricePaise != null
+              ? formatINR(variant.unitPricePaise) + (variant.compareAtPaise != null ? ` (was ${formatINR(variant.compareAtPaise)})` : '')
+              : 'Price at launch',
           }))}
         />
 

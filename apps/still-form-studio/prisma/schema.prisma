@@ -1,6 +1,8 @@
-// Still Form Studio — PostgreSQL schema (Phase 2).
-// Money is ALWAYS integer paise. supplierSku is the Qikink/print supplier's
-// own SKU and is preserved verbatim (unique) — it is not our internal sku.
+// Still Form Studio — PostgreSQL schema (Phase 3: master catalogue).
+// Money is ALWAYS integer paise (nullable until a price is actually supplied —
+// never invented). supplierSku / qikinkProductCode are the supplier's own
+// codes, preserved verbatim — never generated. Imported catalogue products
+// start as DRAFT/unpublished with no variants until real variant data arrives.
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -46,6 +48,19 @@ enum PodStatus {
   FAILED
 }
 
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AvailabilityStatus {
+  UNKNOWN // no availability data supplied yet — the honest default for imports
+  IN_STOCK
+  OUT_OF_STOCK
+  PREORDER
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -75,37 +90,164 @@ model Address {
   @@index([userId])
 }
 
-model Product {
-  id          String           @id @default(cuid())
-  slug        String           @unique
-  name        String
+/// Main category (the 10 supplied groups). Original supplied name preserved.
+model Category {
+  id            String        @id @default(cuid())
+  slug          String        @unique // slugified supplied name, e.g. apparel-men-unisex
+  name          String // verbatim, e.g. "APPAREL — MEN & UNISEX"
+  description   String?
+  sortOrder     Int           @default(0)
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  subcategories Subcategory[]
+  products      Product[]
+}
+
+model Subcategory {
+  id          String   @id @default(cuid())
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  slug        String
+  name        String // verbatim, e.g. "Everyday & Core T-Shirts"
   description String?
-  category    String           @default("accessories") // taxonomy slug: men|women|kids|accessories|home-living|drinkware|stationery|pets
-  isActive    Boolean          @default(true)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  variants    ProductVariant[]
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  products    Product[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
+
+model Product {
+  id                 String           @id @default(cuid())
+  slug               String           @unique
+  name               String // verbatim supplied name
+  description        String? // null until supplied — never invented
+  category           String           @default("accessories") // storefront taxonomy slug (men|women|kids|accessories|home-living|drinkware|stationery|pets), synced from the main category
+  categoryRefId      String?
+  categoryRef        Category?        @relation(fields: [categoryRefId], references: [id])
+  subcategoryRefId   String?
+  subcategoryRef     Subcategory?     @relation(fields: [subcategoryRefId], references: [id])
+  supplierName       String           @default("Qikink")
+  qikinkProductCode  String?          @unique // verbatim where supplied, null otherwise — never generated
+  sourceRow          Int?             @unique // S.No in the master upload (import idempotency key)
+  tags               String[]         @default([])
+  seoTitle           String?
+  seoDescription     String?
+  status             ProductStatus    @default(DRAFT)
+  isActive           Boolean          @default(true) // storefront visibility flag; publish = status PUBLISHED && isActive
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  variants           ProductVariant[]
+  images             ProductImage[]
+  attributes         ProductAttribute[]
+  supplierReference  SupplierReference?
+  collections        ProductCollection[]
+
+  @@index([categoryRefId])
+  @@index([subcategoryRefId])
+  @@index([status])
 }
 
 model ProductVariant {
-  id                String        @id @default(cuid())
+  id                String               @id @default(cuid())
   productId         String
-  product           Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
-  sku               String        @unique // our internal SKU
-  supplierSku       String        @unique // supplier (Qikink) SKU — preserve verbatim
+  product           Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku               String               @unique // our internal SKU
+  supplierSku       String               @unique // supplier (Qikink) SKU — preserve verbatim
   qikinkVariantId   String?
-  size              String?
+  size              String? // null for one-size / capacity / dimension products — never invented
   color             String?
-  pricePaise        Int
+  pricePaise        Int? // null until a real price is supplied — never invented
   compareAtPaise    Int?
-  isActive          Boolean       @default(true)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  inventoryQty      Int? // null = not tracked / not supplied
+  availability      AvailabilityStatus   @default(UNKNOWN)
+  isActive          Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
   designs           DesignAsset[]
   orderItems        OrderItem[]
   cartItems         CartItem[]
+  images            ProductImage[]
+  attributes        ProductAttribute[]
+  supplierReference SupplierVariantReference?
 
   @@index([productId])
+}
+
+model ProductImage {
+  id        String          @id @default(cuid())
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  url       String
+  altText   String?
+  sortOrder Int             @default(0)
+  isPrimary Boolean         @default(false)
+  createdAt DateTime        @default(now())
+
+  @@index([productId])
+  @@index([variantId])
+}
+
+/// Generic attribute bag for facts that are not size/colour:
+/// capacity, dimensions, compatibility, material, fit, etc.
+model ProductAttribute {
+  id        String          @id @default(cuid())
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  key       String // e.g. "capacity", "dimensions", "compatibility", "material"
+  value     String
+
+  @@index([productId])
+  @@index([variantId])
+}
+
+/// Supplier-level reference for a product (1:1). Code kept verbatim.
+model SupplierReference {
+  id                 String   @id @default(cuid())
+  productId          String   @unique
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplierName       String   @default("Qikink")
+  supplierProductCode String? // same verbatim code as Product.qikinkProductCode
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+/// Supplier-level reference for a variant (1:1). ID only when actually supplied.
+model SupplierVariantReference {
+  id                String         @id @default(cuid())
+  variantId         String         @unique
+  variant           ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  supplierName      String         @default("Qikink")
+  supplierVariantId String? // verbatim where supplied — never generated
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Collection {
+  id          String              @id @default(cuid())
+  slug        String              @unique
+  name        String
+  description String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  products    ProductCollection[]
+}
+
+model ProductCollection {
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, collectionId])
+  @@index([collectionId])
 }
 
 model DesignAsset {

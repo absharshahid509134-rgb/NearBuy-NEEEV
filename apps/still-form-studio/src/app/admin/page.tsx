@@ -26,7 +26,10 @@ export default async function AdminPage() {
 
   return (
     <div className="wrap">
-      <header className="page-head"><h1>Admin — Orders</h1></header>
+      <header className="page-head">
+        <h1>Admin — Orders</h1>
+        <p style={{ marginTop: 8 }}><Link className="link-arrow" href="/admin/products">Master catalogue (151 products) →</Link></p>
+      </header>
       {!isDbConfigured() && (
         <p className="notice" role="status">Database not configured (DATABASE_URL missing). Orders will appear here once Postgres is connected and the catalogue imported.</p>
       )}
