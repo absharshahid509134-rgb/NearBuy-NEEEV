@@ -1,0 +1,418 @@
+// Still Form Studio — PostgreSQL schema (Phase 3: master catalogue).
+// Money is ALWAYS integer paise (nullable until a price is actually supplied —
+// never invented). supplierSku / qikinkProductCode are the supplier's own
+// codes, preserved verbatim — never generated. Imported catalogue products
+// start as DRAFT/unpublished with no variants until real variant data arrives.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  POD_SUBMITTED
+  POD_IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING_PROVIDER
+  AUTHORIZED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PodStatus {
+  NOT_SUBMITTED
+  SUBMITTED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  REJECTED
+  FAILED
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AvailabilityStatus {
+  UNKNOWN // no availability data supplied yet — the honest default for imports
+  IN_STOCK
+  OUT_OF_STOCK
+  PREORDER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  role         Role     @default(CUSTOMER)
+  passwordHash String?
+  isActive     Boolean  @default(true) // admin-controlled account status (Phase 9)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  addresses    Address[]
+  orders       Order[]
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String?
+  line1      String
+  line2      String?
+  landmark   String?
+  city       String
+  state      String
+  pincode    String
+  country    String  @default("India")
+  phone      String?
+  isDefault  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Main category (the 10 supplied groups). Original supplied name preserved.
+model Category {
+  id            String        @id @default(cuid())
+  slug          String        @unique // slugified supplied name, e.g. apparel-men-unisex
+  name          String // verbatim, e.g. "APPAREL — MEN & UNISEX"
+  description   String?
+  sortOrder     Int           @default(0)
+  isActive      Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  subcategories Subcategory[]
+  products      Product[]
+}
+
+model Subcategory {
+  id          String   @id @default(cuid())
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  slug        String
+  name        String // verbatim, e.g. "Everyday & Core T-Shirts"
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  products    Product[]
+
+  @@unique([categoryId, slug])
+  @@index([categoryId])
+}
+
+model Product {
+  id                 String           @id @default(cuid())
+  slug               String           @unique
+  name               String // verbatim supplied name
+  description        String? // null until supplied — never invented
+  category           String           @default("accessories") // storefront taxonomy slug (men|women|kids|accessories|home-living|drinkware|stationery|pets), synced from the main category
+  categoryRefId      String?
+  categoryRef        Category?        @relation(fields: [categoryRefId], references: [id])
+  subcategoryRefId   String?
+  subcategoryRef     Subcategory?     @relation(fields: [subcategoryRefId], references: [id])
+  supplierName       String           @default("Qikink")
+  qikinkProductCode  String?          @unique // verbatim where supplied, null otherwise — never generated
+  sourceRow          Int?             @unique // S.No in the master upload (import idempotency key)
+  tags               String[]         @default([])
+  seoTitle           String?
+  seoDescription     String?
+  salesCount         Int              @default(0) // real paid orders only — incremented by payment webhook, never seeded/faked
+  status             ProductStatus    @default(DRAFT)
+  isActive           Boolean          @default(true) // storefront visibility flag; publish = status PUBLISHED && isActive
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  variants           ProductVariant[]
+  images             ProductImage[]
+  attributes         ProductAttribute[]
+  supplierReference  SupplierReference?
+  collections        ProductCollection[]
+
+  @@index([categoryRefId])
+  @@index([subcategoryRefId])
+  @@index([status])
+}
+
+model ProductVariant {
+  id                String               @id @default(cuid())
+  productId         String
+  product           Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku               String               @unique // our internal SKU
+  supplierSku       String               @unique // supplier (Qikink) SKU — preserve verbatim
+  qikinkVariantId   String?
+  size              String? // null for one-size / capacity / dimension products — never invented
+  color             String?
+  pricePaise        Int? // null until a real price is supplied — never invented
+  compareAtPaise    Int?
+  inventoryQty      Int? // null = not tracked / not supplied
+  availability      AvailabilityStatus   @default(UNKNOWN)
+  isActive          Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  designs           DesignAsset[]
+  orderItems        OrderItem[]
+  cartItems         CartItem[]
+  images            ProductImage[]
+  attributes        ProductAttribute[]
+  supplierReference SupplierVariantReference?
+
+  @@index([productId])
+}
+
+model ProductImage {
+  id        String          @id @default(cuid())
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  url       String
+  altText   String?
+  sortOrder Int             @default(0)
+  isPrimary Boolean         @default(false)
+  createdAt DateTime        @default(now())
+
+  @@index([productId])
+  @@index([variantId])
+}
+
+/// Generic attribute bag for facts that are not size/colour:
+/// capacity, dimensions, compatibility, material, fit, etc.
+model ProductAttribute {
+  id        String          @id @default(cuid())
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  key       String // e.g. "capacity", "dimensions", "compatibility", "material"
+  value     String
+
+  @@index([productId])
+  @@index([variantId])
+}
+
+/// Supplier-level reference for a product (1:1). Code kept verbatim.
+model SupplierReference {
+  id                 String   @id @default(cuid())
+  productId          String   @unique
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplierName       String   @default("Qikink")
+  supplierProductCode String? // same verbatim code as Product.qikinkProductCode
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+/// Supplier-level reference for a variant (1:1). ID only when actually supplied.
+model SupplierVariantReference {
+  id                String         @id @default(cuid())
+  variantId         String         @unique
+  variant           ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  supplierName      String         @default("Qikink")
+  supplierVariantId String? // verbatim where supplied — never generated
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Collection {
+  id          String              @id @default(cuid())
+  slug        String              @unique
+  name        String
+  description String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  products    ProductCollection[]
+}
+
+model ProductCollection {
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, collectionId])
+  @@index([collectionId])
+}
+
+model DesignAsset {
+  id        String         @id @default(cuid())
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  label     String?
+  fileUrl   String // print-file URL in object storage
+  createdAt DateTime       @default(now())
+}
+
+// Server-side cart for signed-in users (guest cart lives in a signed cookie
+// until checkout — see src/lib/cart.ts). Kept for the auth phase.
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String?    @unique
+  guestToken String?   @unique
+  expiresAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  qty       Int
+
+  @@unique([cartId, variantId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  code            String        @unique // e.g. SF-8F3K2Q — customer-facing
+  idempotencyKey  String?       @unique
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  email           String
+  phone           String
+  name            String
+  addressLine1    String // house/flat number + street/area (Phase 6 split below)
+  addressLine2    String? // retained for backward compatibility
+  houseFlat       String?
+  streetArea      String?
+  landmark        String?
+  city            String
+  state           String
+  pincode         String
+  country         String        @default("India")
+  subtotalPaise   Int
+  discountPaise   Int           @default(0)
+  shippingPaise   Int
+  taxPaise        Int           @default(0)
+  codFeePaise     Int           @default(0)
+  totalPaise      Int
+  couponCode      String?
+  paymentMethod   String        @default("RAZORPAY") // RAZORPAY | COD
+  internalNotes   String? // private admin notes — never shown to customers
+  cancellationReason String?
+  cancelledAt     DateTime?
+  refundRequested Boolean       @default(false)
+  refundRequestedAt DateTime?
+  refundReason    String?
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  paymentStatus   PaymentStatus @default(PENDING_PROVIDER)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  items           OrderItem[]
+  payment         Payment?
+  podFulfilment   PodFulfilment?
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ProductVariant? @relation(fields: [variantId], references: [id])
+  productName     String // snapshot at purchase time
+  variantLabel    String?
+  supplierSku     String // snapshot — POD mapping survives catalogue edits
+  unitPricePaise  Int
+  qty             Int
+
+  @@index([orderId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  orderId           String        @unique
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider          String        @default("razorpay")
+  providerOrderId   String?
+  providerPaymentId String?
+  status            PaymentStatus @default(PENDING_PROVIDER)
+  amountPaise       Int
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model PodFulfilment {
+  id              String    @id @default(cuid())
+  orderId         String    @unique
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider        String    @default("qikink")
+  providerOrderId String?
+  status          PodStatus @default(NOT_SUBMITTED)
+  trackingCode    String?
+  awb             String?
+  rawStatus       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Coupon {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  kind            String // PERCENT | FLAT
+  value           Int // percent (1-90) or flat paise
+  minBasketPaise  Int       @default(0)
+  maxDiscountPaise Int?
+  maxUses         Int? // null = unlimited until expiry
+  usedCount       Int       @default(0) // incremented transactionally at order creation
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+}
+
+model Review {
+  id                String   @id @default(cuid())
+  variantId         String?
+  orderItemId       String?
+  rating            Int
+  title             String?
+  body              String?
+  isVerifiedPurchase Boolean @default(false)
+  isPublished       Boolean  @default(false)
+  createdAt         DateTime @default(now())
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String
+  payloadHash String
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, eventId]) // idempotency: a replayed webhook is a no-op
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+}

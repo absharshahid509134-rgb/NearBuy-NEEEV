@@ -1,4 +1,11 @@
-# NearBuy
+> **⚠️ Status (2026-12-28):** This NearBuy document describes a backend (`server/`, portals, tests) that is
+> **not present in this repository** — only the static homepage fragment at the repo root exists here.
+> See `PHASE1-STILL-FORM-AUDIT.md` for the full audit. New development has pivoted to **Still Form Studio**
+> (Next.js + PostgreSQL/Prisma) in [`apps/still-form-studio/`](apps/still-form-studio/README.md); the files
+> below are archived reference material. Demo passwords quoted in this document must never be used on a
+> publicly deployed instance.
+
+# NearBuy (archived)
 
 **Shop Local. Live Better. · Smart Shopping. Right Nearby.**
 
