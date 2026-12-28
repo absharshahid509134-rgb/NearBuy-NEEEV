@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stillform-postgres
+    environment:
+      POSTGRES_USER: stillform
+      POSTGRES_PASSWORD: stillform
+      POSTGRES_DB: stillform
+    ports:
+      - "5433:5432"
+    volumes:
+      - stillform-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stillform -d stillform"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  stillform-pgdata:

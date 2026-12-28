@@ -1,0 +1,257 @@
+// Still Form Studio — PostgreSQL schema (Phase 2).
+// Money is ALWAYS integer paise. supplierSku is the Qikink/print supplier's
+// own SKU and is preserved verbatim (unique) — it is not our internal sku.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  POD_SUBMITTED
+  POD_IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING_PROVIDER
+  AUTHORIZED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PodStatus {
+  NOT_SUBMITTED
+  SUBMITTED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  REJECTED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  role         Role     @default(CUSTOMER)
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  addresses    Address[]
+  orders       Order[]
+}
+
+model Address {
+  id         String  @id @default(cuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label      String?
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  phone      String?
+  isDefault  Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Product {
+  id          String           @id @default(cuid())
+  slug        String           @unique
+  name        String
+  description String?
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  variants    ProductVariant[]
+}
+
+model ProductVariant {
+  id                String        @id @default(cuid())
+  productId         String
+  product           Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku               String        @unique // our internal SKU
+  supplierSku       String        @unique // supplier (Qikink) SKU — preserve verbatim
+  qikinkVariantId   String?
+  size              String?
+  color             String?
+  pricePaise        Int
+  compareAtPaise    Int?
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  designs           DesignAsset[]
+  orderItems        OrderItem[]
+  cartItems         CartItem[]
+
+  @@index([productId])
+}
+
+model DesignAsset {
+  id        String         @id @default(cuid())
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  label     String?
+  fileUrl   String // print-file URL in object storage
+  createdAt DateTime       @default(now())
+}
+
+// Server-side cart for signed-in users (guest cart lives in a signed cookie
+// until checkout — see src/lib/cart.ts). Kept for the auth phase.
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String?    @unique
+  guestToken String?   @unique
+  expiresAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  items     CartItem[]
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  qty       Int
+
+  @@unique([cartId, variantId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  code            String        @unique // e.g. SF-8F3K2Q — customer-facing
+  idempotencyKey  String?       @unique
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  email           String
+  phone           String
+  name            String
+  addressLine1    String
+  addressLine2    String?
+  city            String
+  state           String
+  pincode         String
+  subtotalPaise   Int
+  discountPaise   Int           @default(0)
+  shippingPaise   Int
+  taxPaise        Int           @default(0)
+  totalPaise      Int
+  couponCode      String?
+  status          OrderStatus   @default(PENDING_PAYMENT)
+  paymentStatus   PaymentStatus @default(PENDING_PROVIDER)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  items           OrderItem[]
+  payment         Payment?
+  podFulfilment   PodFulfilment?
+
+  @@index([email])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId       String?
+  variant         ProductVariant? @relation(fields: [variantId], references: [id])
+  productName     String // snapshot at purchase time
+  variantLabel    String?
+  supplierSku     String // snapshot — POD mapping survives catalogue edits
+  unitPricePaise  Int
+  qty             Int
+
+  @@index([orderId])
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  orderId           String        @unique
+  order             Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider          String        @default("razorpay")
+  providerOrderId   String?
+  providerPaymentId String?
+  status            PaymentStatus @default(PENDING_PROVIDER)
+  amountPaise       Int
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model PodFulfilment {
+  id              String    @id @default(cuid())
+  orderId         String    @unique
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider        String    @default("qikink")
+  providerOrderId String?
+  status          PodStatus @default(NOT_SUBMITTED)
+  trackingCode    String?
+  awb             String?
+  rawStatus       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Coupon {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  kind            String // PERCENT | FLAT
+  value           Int // percent (1-90) or flat paise
+  minBasketPaise  Int       @default(0)
+  maxDiscountPaise Int?
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+}
+
+model Review {
+  id                String   @id @default(cuid())
+  variantId         String?
+  orderItemId       String?
+  rating            Int
+  title             String?
+  body              String?
+  isVerifiedPurchase Boolean @default(false)
+  isPublished       Boolean  @default(false)
+  createdAt         DateTime @default(now())
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  eventId     String
+  payloadHash String
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@unique([provider, eventId]) // idempotency: a replayed webhook is a no-op
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+}
