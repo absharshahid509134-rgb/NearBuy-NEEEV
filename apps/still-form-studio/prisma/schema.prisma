@@ -67,6 +67,7 @@ model User {
   name         String?
   role         Role     @default(CUSTOMER)
   passwordHash String?
+  isActive     Boolean  @default(true) // admin-controlled account status (Phase 9)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   addresses    Address[]
@@ -311,6 +312,12 @@ model Order {
   totalPaise      Int
   couponCode      String?
   paymentMethod   String        @default("RAZORPAY") // RAZORPAY | COD
+  internalNotes   String? // private admin notes — never shown to customers
+  cancellationReason String?
+  cancelledAt     DateTime?
+  refundRequested Boolean       @default(false)
+  refundRequestedAt DateTime?
+  refundReason    String?
   status          OrderStatus   @default(PENDING_PAYMENT)
   paymentStatus   PaymentStatus @default(PENDING_PROVIDER)
   createdAt       DateTime      @default(now())

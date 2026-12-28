@@ -447,3 +447,64 @@ Verified: prisma validate ✔ · tsc clean · **62/62** app tests (+14 Phase 6) 
 (30 routes) · live probes (pages 200; coupon 503 without DB; invalid mobile 422; valid checkout 503
 fail-closed; payment endpoints 503). Not verified: real Razorpay/COD transactions, DB-backed
 cart→checkout→verify flow against Postgres (no DB/network for Razorpay here), browser visuals.
+
+
+---
+
+## Addendum 9 — Phase 9: advanced admin dashboard (2026-12-28)
+
+**Auth (`src/lib/auth.ts`, `admin-guard.ts`):** two env-only accounts — ADMIN (full) and STAFF
+(orders/customers ops; no product/catalogue writes, no audit log) selected by email at sign-in.
+Passwords verify constant-time, preferring `*_PASSWORD_SCRYPT` hashes (scrypt$N$r$p$salt$hash,
+`hashPassword()` helper) over plaintext env fallbacks; nothing hardcoded. Sessions: HMAC-signed
+v2 tokens (`sf2.<role>.<exp>.<sig>`, legacy tokens still accepted as ADMIN), HttpOnly +
+SameSite=Lax + Secure-in-prod cookies at `Path=/` (the old `/admin` path silently excluded
+`/api/admin/*`). Login rate limiting: 5 failures -> 15-minute lockout keyed by hashed
+email+IP, HTTP 429 + Retry-After. Mutating APIs enforce same-origin. Sign-in outcomes and every
+admin mutation write AuditLog rows (operational fields only — never secrets or customer PII
+beyond order codes/emails needed for ops).
+
+**Dashboard (`/admin`):** total orders, today's + this month's orders (IST day/month bounds),
+total paid revenue, paid orders, pending payments, cancelled orders, published + draft products,
+10 recent orders, top-5 best sellers by real `salesCount`. All aggregates come from Prisma
+counts/aggregates over live rows; without a database the page says so instead of showing numbers.
+
+**Products:** list with search (name/slug/Qikink code) + status/category filters + pagination;
+create/edit editor (details, storefront + catalogue categories, Qikink code verbatim, tags,
+attributes, multi-URL images, variant rows with SKU/supplier SKU/size/colour/price/compare-at/
+inventory/availability/attributes/image); publish/unpublish/archive from the list; permanent
+delete only before any orders exist (409 otherwise — archive instead). Variant reconciliation on
+save preserves order-referenced variants (deactivated, never deleted). APIs under
+`/api/admin/products` are ADMIN-write, STAFF-read.
+
+**Categories:** main categories + subcategories (create/activate/deactivate/delete with
+product-reference guards), slugs derived from verbatim names.
+
+**Orders:** search (code/email/name/phone) + status/payment/method/date filters; detail with
+customer/delivery (houseFlat/street/landmark), item snapshots + supplier SKUs, money breakdown,
+payment + Qikink fulfilment records; actions — status transitions validated server-side
+(online orders can never be hand-marked PAID; paid cancellations route via REFUND_PENDING;
+COD collects on DELIVERED and counts sales once), POD status + tracking/AWB, private internal
+notes, cancellation reason, refund-request tracking. STAFF may operate orders.
+
+**Customers:** directory aggregating registered accounts + guest checkout emails (order counts,
+paid-only spend, last order, account status), search + pagination; detail with contact, saved +
+order shipping addresses, full order history, and ADMIN account activate/deactivate.
+
+**Import/Export (`/admin/import-export`, ADMIN):** browser CSV import reusing the Phase 1
+parser — dry-run validation first, apply is all-or-nothing upsert (new products land as Draft),
+2 MB cap; export downloads the live catalogue in the same CSV format. The Phase 3
+151-product manifest panel is retained on the products page.
+
+**Schema:** migration `20261228150000_phase9_admin` (order internalNotes/cancellation/refund
+tracking, User.isActive) — hand-written, verify with `prisma migrate diff` before deploying.
+CSV import UI takes hosted image URLs (no object storage configured yet — stated in the UI).
+
+Verified: prisma generate ✔ · tsc clean · **73/73** app tests (+11 Phase 9: scrypt, roles,
+token tampering, rate limiter, transition matrix, IST bounds, same-origin, pagination, product
+payload) + 5/5 root · `next build` ✔ (48 routes) · live probes with test env accounts:
+unauthenticated pages 307 -> login, APIs 401; 5 bad logins -> 429 lockout; STAFF can open
+dashboard/orders but is 403 on product writes and redirected from audit/import-export;
+ADMIN reaches every section; cross-origin writes 403; authed APIs without a DB return honest
+503s. Not verified: DB-backed CRUD/order-ops flows against Postgres (no database in sandbox),
+browser visuals, production cookie behaviour behind a real proxy.

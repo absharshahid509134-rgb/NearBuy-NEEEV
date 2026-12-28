@@ -20,8 +20,14 @@ export function LoginForm() {
       body: JSON.stringify({ email, password }),
     }).catch(() => null);
     setBusy(false);
-    if (res?.ok) router.push('/admin');
-    else setError('Sign-in failed. Check the email/password and try again.');
+    if (res?.ok) {
+      router.push('/admin');
+      router.refresh();
+    } else if (res?.status === 429) {
+      setError('Too many failed attempts — sign-in is temporarily locked. Please wait a few minutes and try again.');
+    } else {
+      setError('Sign-in failed. Check the email/password and try again.');
+    }
   }
 
   return (
